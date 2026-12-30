@@ -33,6 +33,16 @@ public final class DefaultSourceManager {
         return config;
     }
 
+    public static Config ensureDefaultLiveConfig() {
+        Config existing = Config.findOne(1);
+        if (existing != null && !existing.isEmpty()) return existing;
+        String url = BuildConfig.DEFAULT_CONFIG_URL;
+        if (TextUtils.isEmpty(url)) return Config.live();
+        Config config = Config.find(url, BuildConfig.DEFAULT_CONFIG_NAME, 1);
+        config.enable().update();
+        return config;
+    }
+
     public static void applyInitialLockIfNeeded() {
         if (Prefers.getBoolean(KEY_AUTO_LOCK_INITIALIZED, false)) return;
         if (ElderLock.isLocked()) {

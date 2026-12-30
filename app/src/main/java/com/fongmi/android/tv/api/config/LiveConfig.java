@@ -2,6 +2,7 @@ package com.fongmi.android.tv.api.config;
 
 import android.text.TextUtils;
 
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.Decoder;
 import com.fongmi.android.tv.api.LiveApi;
 import com.fongmi.android.tv.api.loader.BaseLoader;
@@ -17,10 +18,13 @@ import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.utils.DefaultSourceManager;
+import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Header;
 import com.github.catvod.bean.Proxy;
 import com.github.catvod.utils.Json;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
@@ -145,7 +149,7 @@ public class LiveConfig extends BaseConfig {
     }
 
     public LiveConfig init() {
-        return config(Config.live());
+        return config(DefaultSourceManager.ensureDefaultLiveConfig());
     }
 
     public LiveConfig config(Config config) {
@@ -173,7 +177,7 @@ public class LiveConfig extends BaseConfig {
 
     @Override
     protected Config defaultConfig() {
-        return Config.live();
+        return DefaultSourceManager.ensureDefaultLiveConfig();
     }
 
     @Override
@@ -268,10 +272,60 @@ public class LiveConfig extends BaseConfig {
         String spider = Json.safeString(object, "spider");
         // 离线态跳过：见 parse(JsonObject, boolean) 的说明（同步下载 jar ⇒ 主线程 ANR）
         if (allowLoader) BaseLoader.get().parseJar(spider, false);
-        setLives(Json.safeListElement(object, "lives").stream().map(e -> Live.objectFrom(e, spider)).distinct().collect(Collectors.toCollection(ArrayList::new)));
+        setLives(parseLives(config, object, spider));
         Map<String, Live> items = Live.findAll().stream().collect(Collectors.toMap(Live::getName, Function.identity()));
         getLives().forEach(live -> live.sync(items.get(live.getName())));
         setHome(config, getLives().isEmpty() ? new Live() : getLives().stream().filter(item -> item.getName().equals(config.getHome())).findFirst().orElse(getLives().get(0)), false);
+    }
+
+    private List<Live> parseLives(Config config, JsonObject object, String spider) {
+        List<Live> parsedLives = new ArrayList<>();
+        List<JsonObject> inlineGroupObjects = new ArrayList<>();
+        for (JsonElement element : Json.safeListElement(object, "lives")) {
+            if (element.isJsonObject()) {
+                JsonObject obj = element.getAsJsonObject();
+                if (obj.has("group") && obj.has("channels") && !obj.has("name")) {
+                    inlineGroupObjects.add(obj);
+                    continue;
+                }
+            }
+            Live live = Live.objectFrom(element, spider);
+            if (!live.isEmpty() && !parsedLives.contains(live)) parsedLives.add(live);
+        }
+        if (!inlineGroupObjects.isEmpty()) {
+            String liveName = (config != null && !TextUtils.isEmpty(config.getName()))
+                    ? config.getName()
+                    : ResUtil.getString(R.string.setting_live);
+            String liveUrl = config == null ? "" : config.getUrl();
+            Live inlineLive = new Live(liveName, liveUrl);
+            int number = 0;
+            for (JsonObject groupObj : inlineGroupObjects) {
+                String groupName = Json.safeString(groupObj, "group").trim();
+                Group group = Group.create();
+                group.setName(groupName.isEmpty() ? ResUtil.getString(R.string.setting_live) : groupName);
+                for (JsonElement chEl : Json.safeListElement(groupObj, "channels")) {
+                    if (!chEl.isJsonObject()) continue;
+                    JsonObject chObj = chEl.getAsJsonObject();
+                    String chName = Json.safeString(chObj, "name").trim();
+                    List<String> urls = Json.safeListString(chObj, "urls");
+                    if (chName.isEmpty() || urls.isEmpty()) continue;
+                    Channel channel = Channel.create(chName);
+                    channel.setUrls(urls);
+                    channel.setNumber(++number);
+                    channel.trans().live(inlineLive);
+                    group.getChannel().add(channel);
+                }
+                if (!group.isEmpty()) {
+                    group.trans();
+                    inlineLive.getGroups().add(group);
+                }
+            }
+            if (!inlineLive.getGroups().isEmpty()) {
+                inlineLive.trans();
+                if (!parsedLives.contains(inlineLive)) parsedLives.add(inlineLive);
+            }
+        }
+        return parsedLives;
     }
 
     public void setKeep(Channel channel) {
