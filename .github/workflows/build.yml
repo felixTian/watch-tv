@@ -1,0 +1,180 @@
+name: Build WatchTV APKs
+
+on:
+  push:
+    branches:
+      - feat/elderly-custom
+      - autostart
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Python 3.10 (for Chaquopy)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::ANDROID_HOME / ANDROID_SDK_ROOT is not set"
+            exit 1
+          fi
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager || true)"
+          do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --channel=0 "platforms;android-37" || "$SDKMANAGER" --channel=1 "platforms;android-37" || true
+          "$SDKMANAGER" --channel=0 "build-tools;36.0.0" || true
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" || true
+
+      - name: Configure signing and local.properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          PYTHON_BIN="$(which python3)"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            KS_FILE="$GITHUB_WORKSPACE/release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS_FILE"
+            ALIAS="$KEY_ALIAS"
+            STORE_PASS="$STORE_PASSWORD"
+            KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not configured; generating temporary CI keystore. Configure permanent signing secrets before production release so OTA upgrades preserve user data."
+            KS_FILE="$GITHUB_WORKSPACE/ci-temp.jks"
+            ALIAS="watchtv"
+            STORE_PASS="watchtv123"
+            KEY_PASS="watchtv123"
+            keytool -genkeypair -v \
+              -keystore "$KS_FILE" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -alias "$ALIAS" \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=WatchTV CI, O=WatchTV, C=CN"
+          fi
+          {
+            echo "sdk.dir=$SDK_ROOT"
+            echo "buildPython=$PYTHON_BIN"
+            echo "storeFile=$KS_FILE"
+            echo "keyAlias=$ALIAS"
+            echo "storePassword=$STORE_PASS"
+            echo "keyPassword=$KEY_PASS"
+          } > local.properties
+
+      - name: Verify Manifest Pair and Build Release APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:verifyManifestPair :app:assembleLeanbackHomeRelease :app:assembleLeanbackGuardRelease --stacktrace
+
+      - name: Collect APKs, checksums, and version.json example
+        run: |
+          mkdir -p ci-dist
+          for flavor in leanback-home leanback-guard; do
+            SRC="../dist/$flavor"
+            if [ -d "$SRC" ]; then
+              cp -v "$SRC"/*.apk ci-dist/ || true
+              if [ -f "$SRC/MD5.txt" ]; then
+                cp -v "$SRC/MD5.txt" "ci-dist/MD5-${flavor}.txt"
+              fi
+            fi
+          done
+          ls -lh ci-dist/
+          if ! ls ci-dist/*.apk >/dev/null 2>&1; then
+            echo "::error::No APKs found in ../dist/leanback-home or ../dist/leanback-guard"
+            find . -name "*.apk" || true
+            exit 1
+          fi
+          (cd ci-dist && sha256sum *.apk > SHA256.txt)
+          python3 - <<'PYEOF'
+          import hashlib, json, pathlib, re
+
+          gradle_text = pathlib.Path("app/build.gradle").read_text(encoding="utf-8")
+          code_m = re.search(r'\bversionCode\s+(\d+)', gradle_text)
+          name_m = re.search(r'\bversionName\s+"([^"]+)"', gradle_text)
+          version_code = int(code_m.group(1)) if code_m else 0
+          version_name = name_m.group(1) if name_m else ""
+
+          packages = {}
+          dist = pathlib.Path("ci-dist")
+          for apk in sorted(dist.glob("*.apk")):
+              h = hashlib.sha256()
+              with apk.open("rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              key = apk.stem
+              packages[key] = {
+                  "apkUrl": f"https://box.n3n.top/{apk.name}",
+                  "sha256": h.hexdigest(),
+              }
+
+          example = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "changelog": "优化观影体验与系统稳定性",
+              "packages": packages,
+          }
+          (dist / "version.json.example").write_text(
+              json.dumps(example, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PYEOF
+          cat ci-dist/SHA256.txt
+          cat ci-dist/version.json.example
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-tv-elderly-apks
+          path: ci-dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ci-dist/*
+          generate_release_notes: true

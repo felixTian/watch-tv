@@ -65,6 +65,7 @@ import com.fongmi.android.tv.ui.dialog.PlayerEngineDialog;
 import com.fongmi.android.tv.ui.dialog.SpeedSettingDialog;
 import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.utils.ElderLock;
+import com.fongmi.android.tv.utils.FriendlyError;
 import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.Notify;
@@ -279,7 +280,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
             @Override
             public void error(String msg) {
-                Notify.show(msg);
+                Notify.show(FriendlyError.livePlayback(msg));
             }
         };
     }
@@ -700,7 +701,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     private void showError(String text) {
         PlaybackAction.hideSpeedHint(mBinding.widget.message);
         mBinding.widget.error.setVisibility(View.VISIBLE);
-        mBinding.widget.text.setText(text);
+        mBinding.widget.text.setText(FriendlyError.livePlayback(text));
         SoundFx.error();
         hideProgress();
     }

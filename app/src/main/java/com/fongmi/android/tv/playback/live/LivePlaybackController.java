@@ -88,8 +88,8 @@ public class LivePlaybackController {
     }
 
     public void playbackError(String msg) {
+        if (fallbackAfterError()) return;
         host.resetPlaybackForError(msg);
-        fallbackAfterError();
     }
 
     public void playbackEnded() {
@@ -190,10 +190,12 @@ public class LivePlaybackController {
         return ((position % size) + size) % size;
     }
 
-    private void fallbackAfterError() {
+    private boolean fallbackAfterError() {
         Channel channel = state.getChannel();
-        if (!LiveSetting.isChange() || channel == null || channel.isLast()) return;
+        if (!LiveSetting.isChange() || channel == null || channel.isLast()) return false;
+        host.stopPlaybackForRefresh();
         nextLine(true);
+        return true;
     }
 
     private void playNextProgram() {

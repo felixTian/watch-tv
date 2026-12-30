@@ -6,8 +6,11 @@ plugins {
 }
 
 def localProps = new Properties()
-rootProject.file('local.properties').withInputStream {
-    localProps.load(it)
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.isFile()) {
+    localPropsFile.withInputStream {
+        localProps.load(it)
+    }
 }
 
 android {
@@ -46,6 +49,12 @@ android {
         //   自启版升 6.8.5（两树恒差 1）。
         versionCode 685
         versionName "6.8.5"
+        def defaultConfigUrl = (project.findProperty('defaultConfigUrl') ?: localProps['defaultConfigUrl'] ?: 'https://box.n3n.top').toString()
+        def defaultConfigName = (project.findProperty('defaultConfigName') ?: localProps['defaultConfigName'] ?: '默认源').toString()
+        def otaVersionUrl = (project.findProperty('otaVersionUrl') ?: localProps['otaVersionUrl'] ?: 'https://box.n3n.top/version.json').toString()
+        buildConfigField "String", "DEFAULT_CONFIG_URL", "\"${defaultConfigUrl}\""
+        buildConfigField "String", "DEFAULT_CONFIG_NAME", "\"${defaultConfigName}\""
+        buildConfigField "String", "OTA_VERSION_URL", "\"${otaVersionUrl}\""
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
@@ -99,10 +108,11 @@ android {
 
     signingConfigs {
         release {
-            storeFile file(localProps['storeFile'])
-            keyAlias localProps['keyAlias']
-            keyPassword localProps['storePassword']
-            storePassword localProps['storePassword']
+            def ksPath = localProps['storeFile'] ?: System.getenv('KEYSTORE_FILE')
+            if (ksPath) storeFile file(ksPath)
+            keyAlias localProps['keyAlias'] ?: System.getenv('KEY_ALIAS') ?: ''
+            storePassword localProps['storePassword'] ?: System.getenv('STORE_PASSWORD') ?: ''
+            keyPassword localProps['keyPassword'] ?: localProps['storePassword'] ?: System.getenv('KEY_PASSWORD') ?: System.getenv('STORE_PASSWORD') ?: ''
         }
     }
 

@@ -109,11 +109,12 @@
                 android:layout_marginEnd="@dimen/ag_space_4"
                 android:background="@drawable/selector_item_round"
                 android:contentDescription="@string/home_setting"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
                 android:nextFocusDown="@id/recycler"
                 android:padding="@dimen/ag_space_2"
                 android:src="@drawable/ic_home_setting"
+                android:visibility="gone"
                 app:tint="@color/ag_text" />
 
             <com.google.android.material.textview.MaterialTextView

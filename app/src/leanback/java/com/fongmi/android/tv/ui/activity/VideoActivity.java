@@ -82,6 +82,7 @@ import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.FileChooser;
 import com.fongmi.android.tv.utils.FileUtil;
+import com.fongmi.android.tv.utils.FriendlyError;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.KeyUtil;
 import com.fongmi.android.tv.utils.Notify;
@@ -772,12 +773,12 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
 
     @Override
     public void showSwitchLine(Flag flag) {
-        Notify.show(getString(R.string.play_switch_flag, flag.getFlag()));
+        // 适老化静默换线：自动回退时不弹出技术线路名称，避免打扰老人
     }
 
     @Override
     public void showSwitchSource(Vod item) {
-        Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
+        // 适老化静默换源：自动回退时不弹出技术站源名称，避免打扰老人
     }
 
     @Override
@@ -1266,7 +1267,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         mBinding.widget.error.setVisibility(View.VISIBLE);
         // 电视端不放可聚焦按钮（会抢播放页的焦点），用「按返回键退出」明确出口；
         // 遥控器「确定」在播放页仍有原用途（呼出控制条），不抢用。
-        mBinding.widget.text.setText(text + "\n" + getString(R.string.error_exit_hint));
+        mBinding.widget.text.setText(FriendlyError.vodPlayback(text) + "\n" + getString(R.string.error_exit_hint));
         hideProgress();
     }
 

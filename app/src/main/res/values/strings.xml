@@ -427,4 +427,24 @@
     <string name="setting_live_source">Live source</string>
     <string name="setting_wall_source">Wallpaper source</string>
     <string name="boot_live_unready">Live source not ready, auto live launch skipped</string>
+
+    <!-- Elderly customization & OTA -->
+    <string name="elder_live_loading">Live channels are preparing, please try again later</string>
+    <string name="elder_error_vod_playback">This program is temporarily unavailable, please choose another</string>
+    <string name="elder_error_live_playback">This channel is temporarily unavailable, please switch channels</string>
+    <string name="elder_error_config_load">Unable to connect to source, please check your network</string>
+    <string name="update_title">New Version %1$s</string>
+    <string name="update_default_changelog">Bug fixes and stability improvements</string>
+    <string name="update_now">Update Now</string>
+    <string name="update_later">Later</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_latest">Already up to date</string>
+    <string name="update_check_failed">Update check failed, please try again later</string>
+    <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_verifying">Verifying package…</string>
+    <string name="update_download_failed">Download failed, please try again later</string>
+    <string name="update_verify_failed">Package verification failed</string>
+    <string name="update_install_permission">Please allow installing updates in settings, then retry</string>
+    <string name="update_install_failed">Unable to launch installer</string>
 </resources>

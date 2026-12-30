@@ -13,6 +13,7 @@ import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
+import com.fongmi.android.tv.utils.DefaultSourceManager;
 import com.fongmi.android.tv.utils.SiteVisibility;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Doh;
@@ -78,7 +79,7 @@ public class VodConfig extends BaseConfig {
     }
 
     public VodConfig init() {
-        return config(Config.vod());
+        return config(DefaultSourceManager.ensureDefaultVodConfig());
     }
 
     public VodConfig config(Config config) {
@@ -110,7 +111,7 @@ public class VodConfig extends BaseConfig {
 
     @Override
     protected Config defaultConfig() {
-        return Config.vod();
+        return DefaultSourceManager.ensureDefaultVodConfig();
     }
 
     @Override
@@ -263,6 +264,7 @@ public class VodConfig extends BaseConfig {
         initWall(config, object);
         initSite(config, object);
         initParse(config, object);
+        if (!offlineParsing) DefaultSourceManager.applyInitialLockIfNeeded();
         config.setLogo(Json.safeString(object, "logo"));
         config.setAssrt(Json.safeString(object, "assrt"));
         config.setNotice(Json.safeString(object, "notice"));

@@ -23,6 +23,7 @@ import androidx.leanback.widget.HorizontalGridView;
 import androidx.leanback.widget.ItemBridgeAdapter;
 import androidx.leanback.widget.ListRow;
 import androidx.leanback.widget.OnChildViewHolderSelectedListener;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewbinding.ViewBinding;
@@ -58,6 +59,7 @@ import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.service.DLNARendererService;
 import com.fongmi.android.tv.service.HomeGuardService;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.update.AppUpdater;
 import com.fongmi.android.tv.ui.adapter.BaseDiffCallback;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.custom.CustomRowPresenter;
@@ -75,6 +77,7 @@ import com.fongmi.android.tv.ui.presenter.ProgressPresenter;
 import com.fongmi.android.tv.ui.presenter.VodPresenter;
 import com.fongmi.android.tv.utils.BootSession;
 import com.fongmi.android.tv.utils.Clock;
+import com.fongmi.android.tv.utils.ElderLock;
 import com.fongmi.android.tv.utils.FileChooser;
 import com.fongmi.android.tv.utils.GuardSelfHeal;
 import com.fongmi.android.tv.utils.KeyUtil;
@@ -190,6 +193,15 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
 
     /** chip 焦点防抖窗口（ms）：遥控器划过时只加载最终停下的那一项。 */
     private static final long CHIP_FOCUS_DELAY = 250L;
+
+    /** 隐形设置入口：在顶部功能区或标题栏连按 5 次「上」方向键呼出设置页。 */
+    private static final int SECRET_SETTING_TAPS = 5;
+    private static final long SECRET_SETTING_TIMEOUT_MS = 2000L;
+    private int secretSettingUpCount;
+    private long secretSettingLastUpAt;
+
+    /** 启动后静默检查 OTA 更新。 */
+    private final Runnable mCheckUpdate = this::checkUpdate;
 
     /** 开机直达在每个界面实例的首次显示时只判定一次，避免多次加载回调重复触发。 */
     private boolean bootDirectDone;
@@ -792,6 +804,7 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
         // 现在「数据源没就绪」时首页会保持启动画面继续等，showContent() 可能很晚才被调用；
         // 而续播应当从进入首页那一刻就开始并行等（先等网络、再等数据源），不能拖到那时才起步。
         checkBootDirect(false);
+        App.post(mCheckUpdate, 4000L);
         // R124：门控宽限从「页面创建」起算，而不是从第一次裁决起算 ——
         //   否则慢机型上老人要等 20~32 秒（配置加载慢 + 12 秒宽限叠加）。
         gateDeadline = SystemClock.elapsedRealtime() + GATE_GRACE_MS;
@@ -2936,6 +2949,10 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
             LiveActivity.start(this);
             return;
         }
+        if (ElderLock.isLocked()) {
+            Notify.show(R.string.elder_live_loading);
+            return;
+        }
         ConfirmDialog.create()
                 .message(R.string.home_live_empty)
                 .callback(() -> ConfigDialog.create().live().show(this))
@@ -3050,6 +3067,35 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
         }
     }
 
+    private void resetSecretSettingTaps() {
+        secretSettingUpCount = 0;
+        secretSettingLastUpAt = 0L;
+    }
+
+    private boolean handleSecretSettingKey(KeyEvent event) {
+        if (!KeyUtil.isActionDown(event)) return false;
+        if (event.getRepeatCount() > 0) return false;
+        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && (isFocusInFuncRow() || isFocusInToolbar())) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - secretSettingLastUpAt > SECRET_SETTING_TIMEOUT_MS) secretSettingUpCount = 0;
+            secretSettingLastUpAt = now;
+            if (++secretSettingUpCount >= SECRET_SETTING_TAPS) {
+                resetSecretSettingTaps();
+                SettingActivity.start(this);
+                return true;
+            }
+            return false;
+        }
+        resetSecretSettingTaps();
+        return false;
+    }
+
+    private void checkUpdate() {
+        if (isFinishing() || isDestroyed()) return;
+        if (getLifecycle().getCurrentState() != Lifecycle.State.RESUMED) return;
+        AppUpdater.get().check(this, false);
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         // R171：**任何按键按下**都说明「用户已经在操作了」⇒ 放弃开机直达抢屏。
@@ -3057,6 +3103,7 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
         //   那正是「系统重复投递 HOME 只能靠 10 秒时间窗去猜」的根源（已删窗口，见 repeatHome 处注释）。
         //   ⚠ 放在菜单键分支之前：菜单键虽然被吞掉，但它同样是用户的真实输入。
         if (KeyUtil.isActionDown(event)) bootInteracted = true;
+        if (handleSecretSettingKey(event)) return true;
         // 2026-10-17：菜单键 = 打开「筛选」弹窗（复刻手机端首页的筛选能力）。
         // · 只在当前是**真实分类**且该分类带 filters 时才弹；推荐页 / 无 filters 的分类只提示一句。
         // · KeyUtil.isMenuKey 判的是 ACTION_UP ⇒ 长按不会连发。
@@ -3089,6 +3136,7 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
         super.onResume();
         // 从二级页 / 播放页回到首页：退出连按从头计，避免「按了一下又离开、回来再按一下就退」。
         resetBackTaps();
+        resetSecretSettingTaps();
         mClock.start();
         if (mNetWatcher != null) mNetWatcher.refresh();
         // ⛔ R101 实时性：用户可能刚在系统设置里把「默认桌面」改掉就回来了。
@@ -3126,6 +3174,7 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
     protected void onPause() {
         super.onPause();
         mClock.stop();
+        resetSecretSettingTaps();
         // R132：记「退后台/熄屏」时刻 —— 快速待机补偿（见 onResume）用它量间隔。
         mPausedAt = SystemClock.elapsedRealtime();
         // R125（P1）：记「首页退到后台」的时刻 —— 唤醒会话要靠它区分
@@ -3267,6 +3316,7 @@ public class HomeActivity extends BaseActivity implements VodPresenter.OnClickLi
         // R123：门控宽限的 12 秒定时器同理必须撤销 —— 否则页面已销毁它还会回来 showContent()。
         App.removeCallbacks(mGateTimeout);
         App.removeCallbacks(mChipRunnable); // 防抖回调在页面销毁后不得再触发加载
+        App.removeCallbacks(mCheckUpdate);
         // ⛔⛔ 2026-10-16 R66 的「内存释放加固」已在 R67 **回退**（真机堆栈取证）：
         // 这里曾加 `mBinding.recycler.setAdapter(null)` + `Glide.get(this).clearMemory()`，
         // 目的是降低 recreate 峰值内存（当时误判崩溃为 OOM）。

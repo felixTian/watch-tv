@@ -22,6 +22,7 @@ import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.impl.LiveListener;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.update.AppUpdater;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.dialog.ConfirmDialog;
 import com.fongmi.android.tv.ui.dialog.ConfigDialog;
@@ -283,9 +284,9 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Liv
         SettingDanmakuActivity.start(this);
     }
 
-    /** R185：设置页「版本更新」—— 打开版本更新信息页；电视没有浏览器就弹二维码，老人用手机扫一下即可。 */
+    /** 设置页「版本更新」—— 检查自建服务器上的 OTA 更新。 */
     private void onFeedback(View view) {
-        if (!Util.tryOpenUrl(this, Util.URL_FEEDBACK)) FeedbackDialog.show(this);
+        AppUpdater.get().check(this, true);
     }
 
     private void setWallDefault(View view) {

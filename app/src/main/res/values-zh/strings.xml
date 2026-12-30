@@ -417,4 +417,24 @@
     <string name="setting_live_source">直播源</string>
     <string name="setting_wall_source">壁纸源</string>
     <string name="boot_live_unready">直播未就绪，未能自动进入</string>
-</resources>
+
+    <!-- 适老化定制与 OTA 更新 -->
+    <string name="elder_live_loading">直播频道正在准备中，请稍后再试</string>
+    <string name="elder_error_vod_playback">该节目暂时无法播放，请换个节目</string>
+    <string name="elder_error_live_playback">该频道暂时无法播放，请换个频道</string>
+    <string name="elder_error_config_load">电视源暂时连不上，请检查网络后再试</string>
+    <string name="update_title">发现新版本 %1$s</string>
+    <string name="update_default_changelog">优化观影体验与系统稳定性</string>
+    <string name="update_now">立即更新</string>
+    <string name="update_later">稍后再说</string>
+    <string name="update_cancel">取消</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_latest">当前已是最新版本</string>
+    <string name="update_check_failed">检查更新失败，请稍后再试</string>
+    <string name="update_downloading">正在下载更新… %1$d%%</string>
+    <string name="update_verifying">正在校验安装包…</string>
+    <string name="update_download_failed">下载失败，请稍后再试</string>
+    <string name="update_verify_failed">安装包校验失败，请稍后再试</string>
+    <string name="update_install_permission">请先在系统设置中允许安装更新，允许后再次点击更新</string>
+    <string name="update_install_failed">无法打开安装界面，请稍后再试</string>
+</resources>
